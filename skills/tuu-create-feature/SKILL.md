@@ -1,11 +1,11 @@
 ---
 name: tuu-create-feature
-description: tuuject 系列项目通用的 git worktree 开发工作流，覆盖三件事：一是开始任何新 feature 开发前的强制前置步骤——先确定集成分支（项目 AGENTS.md 指定的，否则远端有 develop 用 develop，没有就用远端默认分支），从远端拉取最新代码，再在 ../<仓库文件夹名>.worktrees/feature/<feature 分支名> 建好工作树并切过去干活；二是实现需求时做完后的交付——验证、git commit、写 devlog、git push、用 gh 开 PR；三是 review、修改、合并 PR——无论是本仓库分支还是外部贡献者 fork 的 PR，都在 ../<仓库文件夹名>.worktrees/review/pr-<N> 检出审阅，fork PR 先审执行面再装依赖跑测试，合并锁定 review 过的 head。验证命令、提交与 PR 约定以所在项目的 AGENTS.md 为准。用于 push 前的所有代码改动、修 bug、写测试、改文档；只要用户要求「开个 feature」「新开一个改动」「实现 xxx」「先拉最新 develop」「建 worktree」「review / 看看 PR #N」「合并这个 PR」「处理外部贡献」，或要动仓库里任何非只读文件，就先用这个 skill，即使用户没提 worktree 也要用。只读调查、跑测试、纯问答，以及已经位于 feature worktree 内的继续开发不需要。
+description: tuuject 系列项目通用的 git worktree 开发工作流，覆盖三件事：一是开始任何新 feature 开发前的强制前置步骤——先确定集成分支（项目 AGENTS.md 指定的，否则远端有 develop 用 develop，没有就用远端默认分支），从远端拉取最新代码，再在 ../<仓库文件夹名>.worktrees/feature/<feature 分支名> 建好工作树并切过去干活；二是实现需求时做完后的交付——验证、界面改动附改前改后截图或 QA 录屏、git commit、写 devlog、git push、用 gh 开 PR；三是 review、修改、合并 PR——无论是本仓库分支还是外部贡献者 fork 的 PR，都在 ../<仓库文件夹名>.worktrees/review/pr-<N> 检出审阅，fork PR 先审执行面再装依赖跑测试，合并锁定 review 过的 head。验证命令、提交与 PR 约定以所在项目的 AGENTS.md 为准。用于 push 前的所有代码改动、修 bug、写测试、改文档；只要用户要求「开个 feature」「新开一个改动」「实现 xxx」「先拉最新 develop」「建 worktree」「review / 看看 PR #N」「合并这个 PR」「处理外部贡献」，或要动仓库里任何非只读文件，就先用这个 skill，即使用户没提 worktree 也要用。只读调查、跑测试、纯问答，以及已经位于 feature worktree 内的继续开发不需要。
 ---
 
 # Worktree 工作流：Feature 开工、交付与 PR Review
 
-本文件的步骤是**新 feature 开工**；如果任务是实现一个需求，做完后接着走[实现需求：做完即交付](#实现需求做完即交付)，一直到开出 PR。review、修改或合并 PR（本仓库分支与外部 fork 都算）读 [references/review-pr.md](references/review-pr.md)，它沿用这里的路径约定、集成分支与查重规则。
+本文件的步骤是**新 feature 开工**；如果任务是实现一个需求，做完后接着走[实现需求：做完即交付](#实现需求做完即交付)，一直到开出 PR。review、修改或合并 PR（本仓库分支与外部 fork 都算）读 [references/review-pr.md](references/review-pr.md)，它沿用这里的路径约定、集成分支与查重规则。改动涉及界面时，截图与录屏怎么做读 [references/ui-acceptance.md](references/ui-acceptance.md)。
 
 ## 项目约定从哪来
 
@@ -15,6 +15,7 @@ description: tuuject 系列项目通用的 git worktree 开发工作流，覆盖
 - 装依赖、lint、类型检查、测试、e2e、文档构建等验证命令。
 - 提交信息格式、不入库的文件、PR 说明必须列出的条目。
 - 是否写 devlog、写在哪。
+- 界面截图 / 录屏的脚本命令、场景文件与产物目录，PR 里贴图的方式。
 - 允许不开 worktree、直接在集成分支提交的例外。
 
 AGENTS.md 没写的按本文件的默认做法；默认做法也套不上时停下来问，不要凭通用习惯猜。
@@ -100,7 +101,7 @@ git -C "$REPO" worktree add -b "feature/<name>" "$WORKTREE_PATH" "origin/$BASE"
 
 ### 5. 汇报后继续
 
-告诉用户：worktree 路径、分支名、集成分支 `$BASE`、base commit（`git rev-parse --short HEAD`），以及本地 `$BASE` 是否领先这类需要人知道的风险，然后直接开始用户的 feature 工作，不要停下来等确认。
+告诉用户：worktree 路径、分支名、集成分支 `$BASE`、base commit（`git rev-parse --short HEAD`），以及本地 `$BASE` 是否领先这类需要人知道的风险，然后直接开始用户的 feature 工作，不要停下来等确认。需求涉及界面时，动界面代码之前先按 [references/ui-acceptance.md](references/ui-acceptance.md) 拍好改前截图：worktree 此刻正是 `origin/$BASE`，过后再补拍就得另建 baseline worktree。
 
 ## 实现需求：做完即交付
 
@@ -114,33 +115,37 @@ git -C "$REPO" worktree add -b "feature/<name>" "$WORKTREE_PATH" "origin/$BASE"
 
 行为变了而项目有 `agent-doc/` 之类的 agent 文档时，同步对应主题文档。失败先修；修不好就停在这里报告，不要带着失败往下提交。
 
-### 2. 提交代码
+### 2. 界面改动：截图与录屏
+
+改动涉及用户看得见、摸得到的界面（页面、组件、样式、文案、交互流程等）时，按 [references/ui-acceptance.md](references/ui-acceptance.md) 准备验收材料：静态外观给同场景的改前改后截图，交互改动派 QA subagent 录屏；截图与录屏脚本在项目里维护、复用，没有就新建并登记到 AGENTS.md。人要确认的是界面看起来和用起来的样子，**不要用文字描述代替截图和录屏**。QA 发现问题，修完回到第 1 步。不涉及界面就跳过。
+
+### 3. 提交代码
 
 - 只 `git add` 本次改动的路径，不用 `git add -A`；`.gitignore` 与 AGENTS.md 列出的本地数据、密钥、数据库、媒体缓存、备份不入库。
 - 提交信息按 AGENTS.md；没写就跟随 `git log --oneline -20` 的风格。结尾带当前会话要求的 commit attribution。
 - 依赖有变化时锁文件一起提交。
 
-一个需求通常一个代码提交；明显独立的几块可以拆开，devlog 仍只写一篇。
+一个需求通常一个代码提交；明显独立的几块可以拆开（例如新建的截图 / 录屏脚本），devlog 仍只写一篇。
 
-### 3. 对齐最新集成分支
+### 4. 对齐最新集成分支
 
 `git fetch origin "$BASE"`；`origin/$BASE` 有新提交就 `git rebase "origin/$BASE"`，然后重跑受影响的验证。冲突拿不准怎么解就停下报告。这一步必须在写 devlog 之前：devlog 记录的是最终提交 hash，rebase 会改掉它。
 
-### 4. 写 devlog
+### 5. 写 devlog
 
-项目有 devlog 约定（AGENTS.md 提到，或仓库里已有 `agent-doc/devlogs/`）时，用 `write-devlog` skill 写 `<devlog 目录>/<YYYYMMDD>-<feature 名>.md`（日期取当天），记录背景、主要变更、验证结果（含未执行的检查）与第 2 步的提交 hash，单独提交为 `docs: add <改动简述> devlog`。没装 `write-devlog` 时照该目录已有 devlog 的结构手写。不回改旧 devlog。
+项目有 devlog 约定（AGENTS.md 提到，或仓库里已有 `agent-doc/devlogs/`）时，用 `write-devlog` skill 写 `<devlog 目录>/<YYYYMMDD>-<feature 名>.md`（日期取当天），记录背景、主要变更、验证结果（含未执行的检查）与第 3 步的提交 hash，单独提交为 `docs: add <改动简述> devlog`。没装 `write-devlog` 时照该目录已有 devlog 的结构手写。不回改旧 devlog。
 
 项目没有 devlog 约定就跳过本步，汇报时说一句。
 
-### 5. Push
+### 6. Push
 
 ```bash
 git push -u origin "feature/<name>"
 ```
 
-只有分支此前推送过、且第 3 步 rebase 过时，才用 `--force-with-lease` 推这个 feature 分支；其他被拒的情况（远端有别人的提交等）报告给用户，不要 `--force`。任何情况都不直接推 `$BASE` 或发布分支。
+只有分支此前推送过、且第 4 步 rebase 过时，才用 `--force-with-lease` 推这个 feature 分支；其他被拒的情况（远端有别人的提交等）报告给用户，不要 `--force`。任何情况都不直接推 `$BASE` 或发布分支。
 
-### 6. 开 PR
+### 7. 开 PR
 
 先查重：`gh pr list --head "feature/<name>" --state open`。已有 PR 就只靠 push 更新，必要时 `gh pr edit` 补充说明，不再新开。否则把正文写进 scratchpad 文件再创建：
 
@@ -161,6 +166,10 @@ gh pr create --base "$BASE" --head "feature/<name>" --title "<代码提交标题
 
 （实际跑过的命令与结果；最后一行写「未执行：……」，如真实环境验收）
 
+## 界面
+
+（有界面改动时：拍了哪些场景，改前改后对比图与录屏，或它们在本地的位置；没有界面改动就删掉本节）
+
 ## 提交
 
 - `<hash>` <代码提交标题>
@@ -169,9 +178,9 @@ gh pr create --base "$BASE" --head "feature/<name>" --title "<代码提交标题
 
 结尾带当前会话要求的 PR attribution。正文不要写裸 `@名字`。
 
-### 7. 汇报
+### 8. 汇报
 
-告诉用户 PR 链接、提交列表、验证结论与未执行项。不合并、不删 worktree、不删分支。
+告诉用户 PR 链接、提交列表、验证结论与未执行项；有界面改动时直接附上改前改后对比图与录屏（按 references/ui-acceptance.md 的「交给人看」）。不合并、不删 worktree、不删分支。
 
 ## PR Review 速览
 
@@ -181,6 +190,7 @@ gh pr create --base "$BASE" --head "feature/<name>" --title "<代码提交标题
 - 外部 fork 的代码不可信：先读依赖清单与锁文件、包管理器配置、`scripts/`、git hooks、`.github/`、测试配置、`.claude/` 等 agent 配置、`skills/` 与 AGENTS.md 的 diff，确认无害后才装依赖和跑测试。
 - PR 上的 CI 往往不跑全量测试：先读 `.github/workflows/` 弄清实际跑了什么，没覆盖的合并前在本地跑。
 - 发评论、approve、推送到 fork、合并都是对外动作，用户明确授权后才做；合并带 `--match-head-commit <headRefOid>`。
+- 界面改动：用项目的截图脚本成对拍合并基点与 PR head，交互改动派 QA subagent 录屏，结论里直接放图（见 [references/ui-acceptance.md](references/ui-acceptance.md)）。
 
 ## 反例（常犯）
 
@@ -192,6 +202,7 @@ gh pr create --base "$BASE" --head "feature/<name>" --title "<代码提交标题
 - 已有 worktree 或分支占用时直接报错放弃：应该复用并继续，或者停下来问，而不是换个名字硬建。
 - 实现需求后只汇报改动就收工，留下未提交的 worktree：用户要的是一个能审的 PR。
 - 先写 devlog 再 rebase：devlog 里的提交 hash 随即失效。
+- 界面改动只交一段外观描述：人得逐字想象，描述还未必和实际一致；给改前改后对比图或录屏。
 
 ## 例外情况
 

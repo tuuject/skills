@@ -6,7 +6,7 @@ tuuject 各项目共用的 Coding Agent Skill。这里放跨项目一致的流�
 
 | Skill | 用途 |
 | --- | --- |
-| [`tuu-create-feature`](skills/tuu-create-feature/SKILL.md) | 新 feature 先建 worktree；实现需求后验证、提交、写 devlog、push、开 PR；PR 在 review worktree 审阅、修改与合并 |
+| [`tuu-create-feature`](skills/tuu-create-feature/SKILL.md) | 新 feature 先建 worktree；实现需求后验证、界面改动附改前改后截图或录屏、提交、写 devlog、push、开 PR；PR 在 review worktree 审阅、修改与合并 |
 | [`tuu-review-design-prd`](skills/tuu-review-design-prd/SKILL.md) | 审阅或新建 `doc/design/` 下的 PRD，意见写进待定区等用户裁决 |
 
 ## 安装到项目
@@ -39,6 +39,7 @@ skill 只定流程，下面这些按项目读 `AGENTS.md`，没写时用括号�
 - 装依赖、lint、类型检查、测试、e2e、文档构建等验证命令，以及哪些改动要追加哪些检查（按锁文件装依赖；lint、类型检查与受影响测试）。
 - 提交信息格式、不入库的文件、PR 说明必须列出的条目（跟随 git 历史与最近合并的 PR）。
 - devlog 目录（仓库里有 `agent-doc/devlogs/` 才写）。
+- 界面截图 / 录屏的脚本命令、场景文件位置、产物目录，以及 PR 里贴图的方式（没有脚本时由 agent 新建并登记到 `AGENTS.md`；产物不入库，PR 只列场景与本地路径）。
 - 可以直接在集成分支提交的例外（只改 `doc/design/` PRD）。
 - PR 合并方式（跟随 git 历史，默认 merge commit）。
 
