@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Check relative markdown links in AGENTS.md and agent-doc/.
+"""Check relative markdown links in agent-facing docs.
 
 Usage:
-    python check_links.py <repo-root> [repo-root2 ...]
+    python check_links.py [--include-history] <repo-root> [repo-root2 ...]
 
-For each repo root, scans AGENTS.md (if present) and every *.md under
-agent-doc/, then verifies that each relative markdown link target exists on
-disk. External URLs (http/https/mailto) and pure anchors are skipped. Link
-targets are URL-decoded before resolving, so "%20" style escapes in links to
-filenames containing spaces are handled correctly.
+For each repo root, scans AGENTS.md, CLAUDE.md and CONTRIBUTING.md (when
+present), every *.md under agent-doc/ and every *.md under skills/, then
+verifies that each relative markdown link target exists on disk. Historical
+folders under agent-doc/ (devlogs, investigations, research, archived) record
+the facts of their time, so they are skipped unless --include-history is given.
+External URLs (http/https/mailto) and pure anchors are skipped; anchors are not
+checked. Link targets are URL-decoded before resolving, so "%20" style escapes
+in links to filenames containing spaces are handled correctly.
 
 Exits 1 if any broken link is found, 0 otherwise.
 """
@@ -22,6 +25,8 @@ from urllib.parse import unquote, urlsplit
 # Inline markdown link/image: [text](target "optional title") or [text](<target>)
 LINK_RE = re.compile(r"\[[^\]]*\]\(<([^>]*)>|!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 EXTERNAL_SCHEMES = {"http", "https", "mailto"}
+ROOT_FILES = ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")
+HISTORY_DIRS = {"devlogs", "investigations", "research", "archived"}
 
 
 def visible_lines(text):
@@ -35,23 +40,37 @@ def visible_lines(text):
             yield lineno, line
 
 
+INLINE_CODE_RE = re.compile(r"`[^`]*`")
+
+
 def extract_targets(line):
+    # Inline code is example text, not navigation: `[label](url)` must not count.
+    line = INLINE_CODE_RE.sub("", line)
     for match in LINK_RE.finditer(line):
         target = match.group(1) or match.group(2)
         if target:
             yield target
 
 
-def check_repo(root):
-    """Return (checked_count, broken_list) for one repo root."""
-    root = Path(root).resolve()
-    files = []
-    agents_md = root / "AGENTS.md"
-    if agents_md.is_file():
-        files.append(agents_md)
+def doc_files(root, include_history):
+    """Agent-facing Markdown files of one repo root, history folders skipped unless asked."""
+    files = [root / name for name in ROOT_FILES if (root / name).is_file()]
     agent_doc = root / "agent-doc"
     if agent_doc.is_dir():
-        files.extend(sorted(agent_doc.rglob("*.md")))
+        for path in sorted(agent_doc.rglob("*.md")):
+            parts = set(path.relative_to(agent_doc).parts[:-1])
+            if include_history or not parts & HISTORY_DIRS:
+                files.append(path)
+    skills = root / "skills"
+    if skills.is_dir():
+        files.extend(sorted(skills.rglob("*.md")))
+    return files
+
+
+def check_repo(root, include_history=False):
+    """Return (checked_count, broken_list) for one repo root."""
+    root = Path(root).resolve()
+    files = doc_files(root, include_history)
 
     checked = 0
     broken = []
@@ -79,7 +98,12 @@ def check_repo(root):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Check relative markdown links in AGENTS.md and agent-doc/."
+        description="Check relative markdown links in agent-facing docs."
+    )
+    parser.add_argument(
+        "--include-history",
+        action="store_true",
+        help="also scan agent-doc/ history folders (devlogs, investigations, research, archived)",
     )
     parser.add_argument("roots", nargs="+", help="repository root directory(ies)")
     args = parser.parse_args()
@@ -90,7 +114,7 @@ def main():
         if not Path(root).is_dir():
             print(f"[ERROR] not a directory: {root}")
             sys.exit(2)
-        checked, broken = check_repo(root)
+        checked, broken = check_repo(root, args.include_history)
         total_checked += checked
         all_broken.extend(broken)
         status = "OK" if not broken else "BROKEN"
