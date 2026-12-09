@@ -31,7 +31,7 @@ repo/
 验证：<lint 命令>、<类型检查命令>、受影响的测试（跨模块改动跑完整测试）。
 ```
 
-`AGENTS.md` 是 Claude Code、Codex、Gemini CLI、opencode 等共同读取的入口，保持工具中立。Claude Code 没读到它时（让它复述入口内容即可确认），另建一个只有 `@AGENTS.md` 一行的 `CLAUDE.md`。
+`AGENTS.md` 是 Claude Code、Codex、Gemini CLI、opencode 等共同读取的入口，保持工具中立。
 
 ## 工作流
 
