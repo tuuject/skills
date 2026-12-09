@@ -1,76 +1,55 @@
 ---
 name: tuu-agent-doc-create
-description: "Create and maintain Coding-Agent-friendly documentation for any repository: a root AGENTS.md entry point plus an agent-doc/ directory of task-indexed topic docs (architecture, data layer, verification, operations, glossary, and more), so each agent session reads only the docs a task needs instead of scanning the whole repo. Use when asked to bootstrap or generate agent-facing project docs, create or restructure AGENTS.md or agent-doc/, onboard an agent to a codebase, or refresh stale agent docs after architecture, command, or workflow changes. 适用于为项目创建 AGENTS.md、agent-doc 或面向 Coding Agent 的文档体系，或在架构、命令、工作流变化后更新这些文档。"
+description: "Set up a minimal Coding Agent entry point for a repository: a short root AGENTS.md (what the repo is and how to verify a change) and, when the project keeps devlogs, an empty agent-doc/devlogs/. Rules go into lints, types, tests or hooks instead of prose. Use when asked to bootstrap AGENTS.md or agent docs, onboard an agent to a codebase, or when someone wants to add rules or topic docs for agents. 适用于为项目建立最小的 AGENTS.md 入口；想给 Agent 加规则或主题文档时，先把规则写成检查。"
 ---
 
-# Create Agent Docs
+# Create Agent Docs（最小骨架）
 
-为仓库建立「检索式」agent 文档体系：根 `AGENTS.md`（统一入口）+ `agent-doc/`（按主题拆分的知识文档）。目标：agent 每次创建 session 只按任务读取相关文档，不再扫描整个仓库。
+只搭一个最小入口：根 `AGENTS.md` 说清这是什么仓库、改完怎么验证。其余交给源码和检查。
 
-产出布局：
+## 为什么只搭这么小
+
+- 每个会话都会读到的，只有自动注入的根文件。按需读取的主题文档在隔离的消融评测里一次都没被打开，删掉之后结果也没有变差。
+- 复述源码的文档每次改动都要同步，漏一次就会悄悄过时，反过来把 Agent 带偏；检查过时会直接失败，逼人当场修。
+- 所以：能从源码读出来的不写；能检查的写成检查；检查抓不到、又确实让 Agent 犯过错的判断，才在根文件里写一行。
+
+## 产出
 
 ```text
 repo/
-├── AGENTS.md              # 统一入口：简介、结构、命令、Where to Look 索引（约 150 行内）
-└── agent-doc/
-    ├── README.md          # 使用方式 + 快速入口表 + 文档边界
-    ├── architecture.md    # 进程 / 模块 / 数据流 / 信任边界
-    ├── verification.md    # 本仓库特有的验证手段
-    ├── <主题>.md          # 按项目性质选配（data-layer / configuration / operations / …）
-    └── design/            # 可选：设计原文，只归档不改写
+├── AGENTS.md            # 一段简介 + 验证命令，十行以内
+└── agent-doc/devlogs/   # 可选：项目写 devlog 时才建，放一个 .gitkeep
 ```
 
-`AGENTS.md` 是 Claude Code、OpenAI Codex、Gemini CLI、opencode 等工具共同读取的仓库级入口，保持工具中立，不写任何单一工具的专有指令。生成文档的语言跟随仓库主要文档语言（默认中文正文 + 英文技术词），用户另有要求时听用户的。
+`AGENTS.md` 模板，语言跟随仓库主要文档语言：
 
-## 核心原则
+```markdown
+# Repository Guidelines
 
-1. **检索式推理**：AGENTS.md 开场即声明「优先从 agent-doc/ 检索阅读，不要凭通用知识猜测本仓库」。文档读者是 agent：短段落、表格、ASCII 图，不写面向人的营销话术。
-2. **渐进披露**：入口 → Where to Look 索引 → 主题文档，三层。任何典型任务应在两跳内定位到答案。
-3. **事实层级**：源码 / 迁移 / 配置 schema ＞ 测试 ＞ agent-doc 正文 ＞ design/ 原文。文档与源码冲突时，先核对源码，再修文档。
-4. **防腐化**：不写易变事实（依赖版本号、行号、文件数量）。版本一律指向 `package.json` / lockfile 等真实来源；文档只记录「是什么、为什么、怎么验证」。
-5. **双向同步**：行为或运维契约变化时，同步更新对应主题文档与索引，这是维护模式的唯一触发条件。
+<一两句：这个仓库是什么、运行在哪里、主要技术栈。>
+
+验证：<lint 命令>、<类型检查命令>、受影响的测试（跨模块改动跑完整测试）。
+```
+
+`AGENTS.md` 是 Claude Code、Codex、Gemini CLI、opencode 等共同读取的入口，保持工具中立。Claude Code 没读到它时（让它复述入口内容即可确认），另建一个只有 `@AGENTS.md` 一行的 `CLAUDE.md`。
 
 ## 工作流
 
-### 1. 调查仓库（只读，控制读取量）
+1. 只读调查：README、包清单与 scripts、CI 实际执行的命令、lint / format / 类型检查配置。验证命令以 CI 为准，不要臆造。
+2. 按模板写 `AGENTS.md`。写进去的命令都必须真实存在，能安全运行的先跑一次。
+3. 项目采用 devlog 流程时建 `agent-doc/devlogs/.gitkeep`；拿不准就问用户一次。
+4. 自检：`AGENTS.md` 在十行左右；每个命令、路径都存在；没有目录树、依赖版本、模块清单、字段表或路由表这类复述。
 
-按需读取，不要全仓库扫描：
+## 有人想给 Agent 加规则或文档时
 
-- 根清单：README、包管理清单（`package.json` / `pyproject.toml` / `Cargo.toml` / `go.mod` 等）、lockfile、CI 配置、lint / format 配置、既有 `AGENTS.md` / `CLAUDE.md` / `.cursorrules`。
-- 目录树：顶层 2-3 层，判断 monorepo / 单应用 / 库。
-- 命令：scripts 段、Makefile / justfile、CI 中的实际调用方式。
-- 入口源码：main / 组合根 / 路由表 / schema 定义，读关键文件即可。
-- 测试布局：测试目录、运行命令、能看出的测试契约。
-- 已有人类文档：判断「吸收进主题文档」还是「原样保留并引用」。
+逐条判断：
 
-产出一张事实清单：模块与职责、命令与平台坑（JDK/SDK 版本要求等）、技术栈、特殊约束（长期进程、安全红线、agent 临时文件约定）。
+| 内容 | 处理 |
+| --- | --- |
+| 复述源码、类型、配置、目录结构或命令清单 | 不写，Agent 需要时去读源码 |
+| 能机械检查的约束：禁用的 API、目录与命名、依赖方向、ID 精度、写死的未来时间、链接可达…… | 写成 lint、类型、测试、hook 或 CI 检查；例外写成带理由的白名单 |
+| 检查抓不到的判断：取舍、安全底线背后的意图 | 底线先尽量写成测试；剩下的在 `AGENTS.md` 写一行，最好有它防住过真实错误的证据 |
 
-### 2. 向用户确认
-
-无法从仓库确定的行为约定集中问一次（有 AskUserQuestion 就用它）：提交规范、验证深度、部署方式、agent 临时文件位置等。宁问勿编；能跑只读命令验证的先验证再问。
-
-### 3. 写 AGENTS.md
-
-逐节模板与写法见 [references/agents-md.md](references/agents-md.md)。固定骨架：开场声明 → 项目简介与目标 → Project Structure → Architecture Overview（简版 + 链接）→ Where to Look → 命令 → Long-Running Process Rules → 编码风格 → 测试 → 提交 → 安全不变量。
-
-### 4. 写 agent-doc/
-
-选型表与每篇模板见 [references/topic-docs.md](references/topic-docs.md)：
-
-- 必写：`README.md`、`architecture.md`、`verification.md`。
-- 选配：`data-layer` / `configuration` / `operations` / `glossary` / 领域流程文档 / `design/` 等，按调查结果决定，宁缺毋滥。
-- 单篇通常控制在 250 行内；表格优先于长段落；数据流用 ASCII 图。
-
-### 5. 自检
-
-- 模拟 3 个典型任务（定位 bug、加功能、跑验证），确认从 AGENTS.md 出发两跳内定位到答案。
-- 运行本 skill 的 `scripts/check_links.py` 检查所有相对链接可达。
-- 复查：无密钥、无精确依赖版本号、无易变数字；AGENTS.md 在 150 行左右。
-
-## 维护模式（更新既有文档）
-
-- 行为 / 命令 / 契约变化 → 更新对应主题文档，必要时同步索引。
-- 新增文档 → `agent-doc/README.md` 快速入口与 AGENTS.md Where to Look 各补一行。
-- 依赖升级、行号漂移 → 不改文档（文档本来就不记录这些）。
-- 计划类文档（migration / plan）完成 → 归档或删除，结论吸收进主题文档。
-- 拿不准文档是否过期 → 以源码为准核对，再修正文档。
+- 规则的理由写在检查旁边：测试注释、白名单条目的理由。理由跟着代码一起改，不会单独过时。
+- 不新建 `architecture.md`、`configuration.md` 这类主题文档，已有的也不扩写。想证明一段文字值得留下，就做对照：去掉它，看 Agent 的结果有没有变差。
+- 仓库已经有大量 Agent 文档时，本 skill 不负责搬迁或删减。把「哪些在复述源码、哪些能写成检查」作为建议报告给用户，按授权另做；文档里的事实错误交给 `tuu-agent-doc-antirot`。
