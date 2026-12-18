@@ -156,7 +156,7 @@ runMain(USAGE, () => {
   let install: InstallResult | { ran: false; skipped: string };
   if (pr.isCrossRepository) {
     install = { ran: false, skipped: "fork-pr" };
-    warnings.push("外部 fork 的 PR：没有安装依赖。先按 review-pr.md「外部 PR：先审执行面」审过，确认无害后再运行 install-deps.ts。");
+    warnings.push("外部 fork 的 PR：没有安装依赖。先运行 exec-surface.ts 收集执行面的改动并读完，确认无害后再运行 install-deps.ts。");
   } else if (values["no-install"]) {
     install = { ran: false, skipped: "--no-install" };
   } else {

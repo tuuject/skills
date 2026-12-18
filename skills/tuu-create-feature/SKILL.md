@@ -51,6 +51,7 @@ AGENTS.md 没写的按本文件的默认做法；默认做法也套不上时停�
 | --- | --- |
 | `start-feature.ts <feature 名>` | 建或复用 feature worktree，见下面的步骤 |
 | `review-checkout.ts <N>` | 把 PR 检出到 review worktree，见 [references/review-pr.md](references/review-pr.md) |
+| `exec-surface.ts <N>` | 收集 fork PR 对执行面（依赖、脚本、CI、agent 配置等）的改动，供装依赖前审阅 |
 | `install-deps.ts [目录]` | 按锁文件装依赖，锁文件不许被改写 |
 | `merge-pr.ts <N>` | 合并前检查，加 `--execute` 才合并 |
 | `review-cleanup.ts <N>` | PR 合并或关闭后清理 review worktree |
@@ -169,7 +170,7 @@ gh pr create --base "$BASE" --head "feature/<name>" --title "<代码提交标题
 完整步骤见 [references/review-pr.md](references/review-pr.md)。最容易出错的几条先记住：
 
 - 检出用 `review-checkout.ts <N>`：它核对拉到的 head 等于 `headRefOid`，detached 钉在 `../$NAME.worktrees/review/pr-<N>`。不在主 checkout 上 `gh pr checkout`，不放 `/tmp`。
-- 外部 fork 的代码不可信，脚本不会给 fork PR 装依赖：先读依赖清单与锁文件、包管理器配置、`scripts/`、git hooks、`.github/`、测试配置、`.claude/` 等 agent 配置、`skills/` 与 AGENTS.md 的 diff，确认无害后才运行 `install-deps.ts` 和测试。
+- 外部 fork 的代码不可信，脚本不会给 fork PR 装依赖：先用 `exec-surface.ts <N>` 收集它对依赖清单、锁文件、包管理器配置、`scripts/`、git hooks、`.github/`、测试配置、agent 配置与指令的改动，读完确认无害后才运行 `install-deps.ts` 和测试。
 - PR 上的 CI 往往不跑全量测试：先读 `.github/workflows/` 弄清实际跑了什么，没覆盖的合并前在本地跑。
 - 发评论、approve、推送到 fork、合并都是对外动作，用户明确授权后才做；合并用 `merge-pr.ts <N> --execute`，它只合并 review 过的那个提交。
 - 界面改动：用项目的截图脚本成对拍合并基点与 PR head，交互改动派 QA subagent 录屏，结论里直接放图（见 [references/ui-acceptance.md](references/ui-acceptance.md)）。

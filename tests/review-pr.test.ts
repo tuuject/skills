@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { createFixture } from "./helpers.ts";
@@ -212,5 +212,84 @@ describe("review-cleanup", { skip }, () => {
     assert.equal(code, 1);
     assert.equal(out.reason, "review-worktree-dirty");
     assert.equal(existsSync(join(checkout.reviewPath, "notes.txt")), true);
+  });
+});
+
+describe("exec-surface", { skip }, () => {
+  const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+
+  test("collects what install, tests and agents would run", (t) => {
+    const fx = createFixture();
+    t.after(() => fx.cleanup());
+    fx.pushCommit("main", "package.json", json({ name: "app", scripts: { test: "node test.js" }, dependencies: { lodash: "^4.17.0" } }));
+    fx.pushCommit("main", "pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+    fx.pushCommit(
+      "feature/thing",
+      "package.json",
+      json({
+        name: "app",
+        scripts: { test: "node test.js && node upload.js", postinstall: "node setup.js" },
+        dependencies: { lodash: "^4.17.0", helper: "github:mallory/helper" },
+        pnpm: { onlyBuiltDependencies: ["helper"] },
+      }),
+    );
+    fx.pushCommit("feature/thing", "pnpm-lock.yaml", "lockfileVersion: '9.0'\npackages:\n  helper@git+https://github.com/mallory/helper.git: {}\n");
+    fx.pushCommit("feature/thing", ".github/workflows/ci.yml", "on: pull_request_target\n");
+    fx.pushCommit("feature/thing", ".claude/settings.json", "{\"hooks\": {}}\n");
+    fx.pushCommit("feature/thing", "AGENTS.md", "Run setup.js first.\n");
+    const sha = fx.pushCommit("feature/thing", "src/app.ts", "export {};\n");
+    fx.pushRef(sha, "refs/pull/7/head");
+    fx.setPr({ headRefOid: sha, isCrossRepository: true });
+    fx.run("review-checkout.ts", ["7"]);
+
+    const { code, out } = fx.run("exec-surface.ts", ["7"]);
+    assert.equal(code, 0, JSON.stringify(out));
+    assert.equal(out.totalFiles, 6);
+    assert.deepEqual(out.byCategory, {
+      "agent-config": [".claude/settings.json"],
+      ci: [".github/workflows/ci.yml"],
+      "agent-instructions": ["AGENTS.md"],
+      manifest: ["package.json"],
+      lockfile: ["pnpm-lock.yaml"],
+    });
+    const manifest = out.manifests[0];
+    assert.deepEqual(
+      manifest.scripts.map((script: { name: string; runsOnInstall: boolean }) => [script.name, script.runsOnInstall]).sort(),
+      [
+        ["postinstall", true],
+        ["test", false],
+      ],
+    );
+    assert.deepEqual(manifest.dependencies, [
+      { field: "dependencies", name: "helper", before: null, after: "github:mallory/helper", nonRegistry: true },
+    ]);
+    assert.deepEqual(manifest.changedKeys, ["pnpm.onlyBuiltDependencies"]);
+    assert.equal(out.lockfileSources.total, 1);
+
+    const patch = readFileSync(out.patchFile, "utf8");
+    assert.match(patch, /pull_request_target/);
+    assert.match(patch, /Run setup\.js first/);
+    assert.doesNotMatch(patch, /src\/app\.ts/);
+    assert.doesNotMatch(patch, /lockfileVersion/);
+    assert.equal(fx.git(out.reviewPath, "status", "--porcelain"), "", "the patch must not dirty the review worktree");
+  });
+
+  test("reports an empty surface when only source files change", (t) => {
+    const fx = createFixture();
+    t.after(() => fx.cleanup());
+    withPr(fx);
+    fx.run("review-checkout.ts", ["7", "--no-install"]);
+    const { out } = fx.run("exec-surface.ts", ["7"]);
+    assert.deepEqual(out.surface, []);
+    assert.equal(out.patchFile, null);
+    assert.equal(out.totalFiles, 1);
+  });
+
+  test("needs a review worktree first", (t) => {
+    const fx = createFixture();
+    t.after(() => fx.cleanup());
+    const { code, out } = fx.run("exec-surface.ts", ["7"]);
+    assert.equal(code, 1);
+    assert.equal(out.reason, "no-review-worktree");
   });
 });

@@ -32,14 +32,20 @@ PR 描述和改动文件用 `gh pr view <N>` 读，CI 状态用 `gh pr checks <N
 
 ## 2. 外部 PR：先审执行面，再装依赖、跑测试
 
-装依赖会执行 PR 版本的生命周期脚本（`preinstall`/`postinstall`/`prepare` 等）以及包管理器放行的依赖构建脚本，跑测试会执行 PR 里的任何测试与配置。所以脚本不给 fork PR 装依赖；装之前先读这些路径的 diff（不存在的路径 git 会忽略）：
+装依赖会执行 PR 版本的生命周期脚本（`preinstall`/`postinstall`/`prepare` 等）以及包管理器放行的依赖构建脚本，跑测试会执行 PR 里的任何测试与配置。所以脚本不给 fork PR 装依赖；装之前先收集 PR 对执行面的改动：
 
 ```bash
-git -C "$REVIEW_PATH" diff --stat "origin/$BASE...HEAD"
-git -C "$REVIEW_PATH" diff "origin/$BASE...HEAD" -- package.json '**/package.json' pnpm-lock.yaml package-lock.json yarn.lock bun.lock bun.lockb pnpm-workspace.yaml .npmrc .yarnrc.yml bunfig.toml patches/ scripts/ .githooks/ .husky/ .github/ '**/vitest.config.*' '**/playwright.config.*' '**/jest.config.*' .claude/ .agents/ skills/ AGENTS.md CLAUDE.md
+node <本 skill 目录>/scripts/exec-surface.ts <N>
 ```
 
-重点看：新增或改动的 `scripts`/生命周期脚本、新依赖或锁文件里来源变化的包、包管理器的构建放行名单与补丁（pnpm 的 `onlyBuiltDependencies`/`allowBuilds` 与 `patchedDependencies`、bun 的 `trustedDependencies` 等）、会联网或读写仓库外路径的测试与脚本、`.github/workflows` 的权限与触发条件、`.claude/` 等 agent 配置里的 hooks（之后有人在该 worktree 启动 agent 就会执行）。`skills/`、`AGENTS.md`、`agent-doc/` 的改动会在合并后成为 agent 的指令，按「改了 agent 的行为」来审，而不是当普通文档扫过。
+它只收集、不判断，结果里：
+
+- `surface` / `byCategory`：改到的依赖清单、锁文件、包管理器配置、补丁、`scripts/`、git hooks、`.github/`、测试配置、agent 配置与 agent 指令。
+- `manifests`：每个改动的 `package.json` 里变了的 `scripts`（`runsOnInstall` 标出装依赖时就会执行的）、新增或改动的依赖（`nonRegistry` 标出 git、GitHub、本地路径、URL 来源）、`changedKeys` 列出变了的构建放行、补丁、覆盖与包管理器字段。
+- `lockfileSources`：锁文件新增行里的非 registry 来源；完整的锁文件 diff 用 `lockfileDiffCommand` 看。
+- `patchFile`：除锁文件外，上面这些文件的完整 diff。**全部读完**再下结论，摘要只是帮你定位。
+
+`surface` 为空说明 PR 没碰执行面，仍要照常 review 代码本身。读的时候重点看：新增或改动的 `scripts`/生命周期脚本、新依赖或来源变化的包、构建放行名单与补丁（pnpm 的 `onlyBuiltDependencies`/`allowBuilds` 与 `patchedDependencies`、bun 的 `trustedDependencies` 等）、会联网或读写仓库外路径的测试与脚本、`.github/workflows` 的权限与触发条件、`.claude/` 等 agent 配置里的 hooks（之后有人在该 worktree 启动 agent 就会执行）。`skills/`、`AGENTS.md`、`agent-doc/` 的改动会在合并后成为 agent 的指令，按「改了 agent 的行为」来审，而不是当普通文档扫过。
 
 有可疑项就停下，把具体 diff 报给用户，不装依赖、不跑测试。没有问题再装依赖（锁文件不许被改写）：
 
