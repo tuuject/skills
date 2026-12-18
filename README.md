@@ -25,6 +25,8 @@ tuuject 各项目共用的 Coding Agent Skill。这里放跨项目一致的流�
 }
 ```
 
+部分 skill 带 `scripts/*.ts` 脚本，需要使用方环境里有 Node 24+（直接执行 TypeScript，无需安装依赖）。
+
 `ref` 填本仓库的 tag。CLI 用 `git clone --branch` 拉取，只认 tag 或分支名，不认 commit hash；省略时跟随默认分支。一次性安装也可以直接：
 
 ```sh
@@ -39,7 +41,7 @@ skill 只定流程，下面这些按项目读 `AGENTS.md`，没写时用括号�
 - 装依赖、lint、类型检查、测试、e2e、文档构建等验证命令，以及哪些改动要追加哪些检查（按锁文件装依赖；lint、类型检查与受影响测试）。
 - 提交信息格式、不入库的文件、PR 说明必须列出的条目（跟随 git 历史与最近合并的 PR）。
 - devlog 目录（仓库里有 `agent-doc/devlogs/` 才写）。
-- 界面截图 / 录屏的脚本命令、场景文件位置、产物目录，以及 PR 里贴图的方式（没有脚本时由 agent 新建并登记到 `AGENTS.md`；产物不入库，PR 只列场景与本地路径）。
+- 界面截图 / 录屏的脚本命令、场景文件位置、产物目录，以及 PR 里贴图的方式，例如上传图片用的 CLI 或 MCP server（没有脚本时由 agent 新建并登记到 `AGENTS.md`；产物不入库；用户和 `AGENTS.md` 都没指定上传工具时，PR 只列场景与本地路径）。
 - 可以直接在集成分支提交的例外（只改 `doc/design/` PRD）。
 - PR 合并方式（跟随 git 历史，默认 merge commit）。
 
