@@ -6,7 +6,7 @@ tuuject 各项目共用的 Coding Agent Skill。这里放跨项目一致的流�
 
 | Skill | 用途 |
 | --- | --- |
-| [`tuu-create-feature`](skills/tuu-create-feature/SKILL.md) | 新 feature 先建 worktree；实现需求后验证、界面改动附改前改后截图或录屏、提交、写 devlog、push、开 PR；PR 在 review worktree 审阅、修改与合并 |
+| [`tuu-create-feature`](skills/tuu-create-feature/SKILL.md) | 新 feature 先建 worktree（主 checkout 是 LayerFS 挂载时改开 LayerFS Branch）；实现需求后验证、界面改动附改前改后截图或录屏、提交、写 devlog、push、开 PR；PR 在 review worktree 审阅、修改与合并 |
 | [`tuu-review-design-prd`](skills/tuu-review-design-prd/SKILL.md) | 审阅或新建 `doc/design/` 下的 PRD，意见写进待定区等用户裁决 |
 
 ## 安装到项目
@@ -26,6 +26,8 @@ tuuject 各项目共用的 Coding Agent Skill。这里放跨项目一致的流�
 ```
 
 部分 skill 带 `scripts/*.ts` 脚本，需要使用方环境里有 Node 24+（直接执行 TypeScript，无需安装依赖）。
+
+项目的主 checkout 是 [LayerFS](https://github.com/Ephemeral-AI-Lab/layerfs) host 挂载时，`tuu-create-feature` 把每个 feature 开成一个 LayerFS Branch，挂到 `../<仓库文件夹名>.layerfs/feature/<feature 名>`，不建 git worktree。这需要 `layerfs` 在 PATH 里；LayerFS 本身怎么用由它自带的 skill 负责。
 
 `ref` 填本仓库的 tag。CLI 用 `git clone --branch` 拉取，只认 tag 或分支名，不认 commit hash；省略时跟随默认分支。一次性安装也可以直接：
 

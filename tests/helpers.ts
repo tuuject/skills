@@ -17,6 +17,73 @@ case "$1 $2" in
 esac
 `;
 
+// Stands in for LayerFS: a Branch is a saved copy of a folder, a mount copies it to the path.
+const FAKE_LAYERFS = `#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+const dir = process.env.FAKE_LAYERFS_DIR;
+const stateFile = path.join(dir, "state.json");
+const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+const argv = process.argv.slice(2);
+fs.appendFileSync(path.join(dir, "calls.log"), argv.join(" ") + "\\n");
+const flags = {};
+const args = [];
+for (let i = 0; i < argv.length; i += 1) {
+  const arg = argv[i];
+  if (arg === "--json" || arg === "--detail" || arg === "--host") continue;
+  if (arg.startsWith("-")) flags[arg] = argv[++i];
+  else args.push(arg);
+}
+const answer = (data) => { fs.writeFileSync(stateFile, JSON.stringify(state)); console.log(JSON.stringify(data)); process.exit(0); };
+const refuse = (error, message) => { console.error(JSON.stringify({ error, message })); process.exit(125); };
+if (!flags["--caller"] && !process.env.LAYERFS_CALLER) refuse("InvalidInput", "no caller");
+const snapshot = (project, branch) => path.join(dir, "branches", project.replace("/", "__"), branch);
+const copy = (from, to) => { fs.rmSync(to, { recursive: true, force: true }); fs.cpSync(from, to, { recursive: true }); };
+const [family, verb, ...rest] = args;
+if (family === "workspace" && verb === "list") answer({ items: state.workspaces });
+if (family === "branch" && verb === "get") {
+  if (fs.existsSync(snapshot(rest[0], rest[1]))) answer({ commit: "c0ffee" });
+  refuse("NotFound", "no Branch " + rest[1]);
+}
+if (family === "branch" && verb === "fork") {
+  const [project, name, from] = rest;
+  if (!/^[a-z0-9]([a-z0-9_.-]{0,61}[a-z0-9])?$/.test(name)) refuse("InvalidInput", name + " is not a valid name");
+  if (fs.existsSync(snapshot(project, name))) refuse("Conflict", "Branch " + name + " exists");
+  const source = state.workspaces.find((entry) => entry.project === project && entry.branch === from);
+  if (!source) refuse("NotFound", "no Branch " + from);
+  copy(source.path, snapshot(project, name));
+  answer({ commit: "c0ffee" });
+}
+if (family === "workspace" && verb === "mount") {
+  const [project, branch] = rest;
+  const target = flags["--path"];
+  if (!fs.existsSync(target)) refuse("InvalidInput", "--path cannot be resolved");
+  if (fs.readdirSync(target).length > 0) refuse("InvalidInput", "--path is not empty");
+  if (!fs.existsSync(snapshot(project, branch))) refuse("NotFound", "no Branch " + branch);
+  copy(snapshot(project, branch), target);
+  const workspace = "host:" + flags["--name"];
+  state.workspaces.push({ workspace, project, branch, path: target });
+  answer({ workspace, path: target });
+}
+if (family === "workspace" && verb === "commit") {
+  const entry = state.workspaces.find((item) => item.workspace === rest[0]);
+  if (!entry) refuse("NotFound", "no Workspace " + rest[0]);
+  copy(entry.path, snapshot(entry.project, entry.branch));
+  answer({ commit: "c0ffee" });
+}
+refuse("InvalidInput", "fake layerfs: unexpected " + argv.join(" "));
+`;
+
+export interface FakeLayerfs {
+  project: string;
+  /** Every call so far, one line of arguments each. */
+  calls(): string[];
+  /** Ends the mount at `path` the way a restart does: the folder stays, empty. */
+  unmount(path: string): void;
+  /** Drops the Workspace at `path` from the list and leaves the folder as it is. */
+  forget(path: string): void;
+}
+
 export interface ScriptResult {
   code: number;
   out: Record<string, any>;
@@ -38,6 +105,8 @@ export interface Fixture {
   setPr(fields: Record<string, unknown>): void;
   setChecks(checks: Record<string, unknown>[] | null, exitCode?: number): void;
   ghCalls(): string[];
+  /** Makes the main checkout look like a LayerFS mount of Branch `local`. */
+  useLayerfs(): FakeLayerfs;
   cleanup(): void;
 }
 
@@ -152,6 +221,37 @@ export function createFixture(options: { develop?: boolean } = {}): Fixture {
     ghCalls() {
       const file = join(ghDir, "calls.log");
       return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+    },
+    useLayerfs() {
+      const dir = join(root, "layerfs");
+      const stateFile = join(dir, "state.json");
+      const project = "store/myrepo";
+      mkdirSync(dir);
+      writeFileSync(join(binDir, "layerfs"), FAKE_LAYERFS);
+      chmodSync(join(binDir, "layerfs"), 0o755);
+      writeFileSync(
+        stateFile,
+        JSON.stringify({ workspaces: [{ workspace: "host:myrepo", project, branch: "local", path: repo }] }),
+      );
+      env.FAKE_LAYERFS_DIR = dir;
+      env.LAYERFS_CALLER = "test_caller";
+      return {
+        project,
+        calls() {
+          const file = join(dir, "calls.log");
+          return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+        },
+        unmount(path) {
+          this.forget(path);
+          rmSync(path, { recursive: true, force: true });
+          mkdirSync(path);
+        },
+        forget(path) {
+          const state = JSON.parse(readFileSync(stateFile, "utf8")) as { workspaces: { path: string }[] };
+          state.workspaces = state.workspaces.filter((entry) => entry.path !== path);
+          writeFileSync(stateFile, JSON.stringify(state));
+        },
+      };
     },
     cleanup() {
       rmSync(root, { recursive: true, force: true });

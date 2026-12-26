@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { StopError } from "./cli.ts";
 import { git, gitOk } from "./git.ts";
 
@@ -21,6 +21,8 @@ export interface RepoContext {
   name: string;
   /** `../$NAME.worktrees`, next to the main checkout. */
   worktreesRoot: string;
+  /** `../$NAME.layerfs`, next to the main checkout: where LayerFS Branches of it are mounted. */
+  layerfsRoot: string;
   worktrees: Worktree[];
 }
 
@@ -73,9 +75,35 @@ export function repoContext(cwd: string): RepoContext {
       "主仓库是 bare 仓库；本流程只支持「主 checkout 旁边挂 worktree」的布局。",
     );
   }
-  const mainCheckout = resolve(main.path);
+  // A LayerFS mount under ../$NAME.layerfs has a .git of its own, so git calls it a main checkout.
+  const owner = layerfsOwner(resolve(main.path));
+  const mainCheckout = owner ?? resolve(main.path);
   const name = basename(mainCheckout);
-  return { mainCheckout, name, worktreesRoot: join(dirname(mainCheckout), `${name}.worktrees`), worktrees };
+  const parent = dirname(mainCheckout);
+  return {
+    mainCheckout,
+    name,
+    worktreesRoot: join(parent, `${name}.worktrees`),
+    layerfsRoot: join(parent, `${name}.layerfs`),
+    worktrees: owner ? listWorktrees(owner) : worktrees,
+  };
+}
+
+const LAYERFS_SUFFIX = ".layerfs";
+
+/** The main checkout a `../$NAME.layerfs/{feature,review}/…` mount belongs to; null for any other path. */
+function layerfsOwner(checkout: string): string | null {
+  for (let dir = dirname(checkout); dir !== dirname(dir); dir = dirname(dir)) {
+    const folder = basename(dir);
+    if (!folder.endsWith(LAYERFS_SUFFIX) || folder === LAYERFS_SUFFIX) continue;
+    const kind = relative(dir, checkout).split(sep)[0];
+    if (kind !== "feature" && kind !== "review") continue;
+    const owner = join(dirname(dir), folder.slice(0, -LAYERFS_SUFFIX.length));
+    if (!existsSync(owner)) continue;
+    const top = git(owner, ["rev-parse", "--show-toplevel"]);
+    if (top.code === 0 && samePath(top.stdout.trim(), owner)) return owner;
+  }
+  return null;
 }
 
 /** Resolves symlinks of the longest existing ancestor so /tmp and /private/tmp compare equal. */
