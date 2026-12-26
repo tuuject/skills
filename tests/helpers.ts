@@ -12,6 +12,9 @@ case "$1 $2" in
   "pr checks")
     if [ -f "$FAKE_GH_DIR/checks.json" ]; then cat "$FAKE_GH_DIR/checks.json"; exit "$(cat "$FAKE_GH_DIR/checks.exit" 2>/dev/null || echo 0)"; fi
     echo "no checks reported on the 'feature' branch" >&2; exit 1 ;;
+  "pr list")
+    list="$FAKE_GH_DIR/list$3-$(echo "$4" | tr / _).json"
+    if [ -f "$list" ]; then cat "$list"; else echo "[]"; fi ;;
   "pr merge") exit 0 ;;
   *) echo "fake gh: unexpected $*" >&2; exit 99 ;;
 esac
@@ -31,6 +34,7 @@ const args = [];
 for (let i = 0; i < argv.length; i += 1) {
   const arg = argv[i];
   if (arg === "--json" || arg === "--detail" || arg === "--host") continue;
+  if (arg === "--discard") { flags[arg] = true; continue; }
   if (arg.startsWith("-")) flags[arg] = argv[++i];
   else args.push(arg);
 }
@@ -44,6 +48,17 @@ if (family === "workspace" && verb === "list") answer({ items: state.workspaces 
 if (family === "branch" && verb === "get") {
   if (fs.existsSync(snapshot(rest[0], rest[1]))) answer({ commit: "c0ffee" });
   refuse("NotFound", "no Branch " + rest[1]);
+}
+if (family === "branch" && verb === "list") {
+  const folder = path.dirname(snapshot(rest[0], "x"));
+  const names = fs.existsSync(folder) ? fs.readdirSync(folder) : [];
+  answer({ items: names.filter((name) => name.startsWith(flags["--prefix"] ?? "")).map((branch) => ({ branch })) });
+}
+if (family === "branch" && verb === "remove") {
+  const mounted = state.workspaces.some((entry) => entry.project === rest[0] && entry.branch === rest[1]);
+  if (mounted) refuse("Busy", "Branch " + rest[1] + " is mounted");
+  fs.rmSync(snapshot(rest[0], rest[1]), { recursive: true });
+  answer({ ok: true });
 }
 if (family === "branch" && verb === "fork") {
   const [project, name, from] = rest;
@@ -71,6 +86,16 @@ if (family === "workspace" && verb === "commit") {
   copy(entry.path, snapshot(entry.project, entry.branch));
   answer({ commit: "c0ffee" });
 }
+if (family === "workspace" && verb === "unmount") {
+  const entry = state.workspaces.find((item) => item.workspace === rest[0]);
+  if (!entry) refuse("NotFound", "no Workspace " + rest[0]);
+  if (fs.existsSync(path.join(dir, "busy"))) refuse("Busy", "a process holds the mount");
+  if (!flags["--discard"]) refuse("Conflict", "uncommitted changes");
+  state.workspaces = state.workspaces.filter((item) => item !== entry);
+  fs.rmSync(entry.path, { recursive: true, force: true });
+  fs.mkdirSync(entry.path);
+  answer({ ok: true });
+}
 refuse("InvalidInput", "fake layerfs: unexpected " + argv.join(" "));
 `;
 
@@ -82,6 +107,8 @@ export interface FakeLayerfs {
   unmount(path: string): void;
   /** Drops the Workspace at `path` from the list and leaves the folder as it is. */
   forget(path: string): void;
+  /** Makes every unmount be refused, as while a process still uses the mount. */
+  holdMounts(): void;
 }
 
 export interface ScriptResult {
@@ -104,6 +131,8 @@ export interface Fixture {
   run(script: string, args: string[], cwd?: string): ScriptResult;
   setPr(fields: Record<string, unknown>): void;
   setChecks(checks: Record<string, unknown>[] | null, exitCode?: number): void;
+  /** What `gh pr list --head|--base <branch>` answers; no PRs unless set. */
+  setBranchPrs(side: "head" | "base", branch: string, prs: Record<string, unknown>[]): void;
   ghCalls(): string[];
   /** Makes the main checkout look like a LayerFS mount of Branch `local`. */
   useLayerfs(): FakeLayerfs;
@@ -218,6 +247,9 @@ export function createFixture(options: { develop?: boolean } = {}): Fixture {
       writeFileSync(file, JSON.stringify(checks));
       writeFileSync(join(ghDir, "checks.exit"), String(exitCode));
     },
+    setBranchPrs(side, branch, prs) {
+      writeFileSync(join(ghDir, `list--${side}-${branch.replaceAll("/", "_")}.json`), JSON.stringify(prs));
+    },
     ghCalls() {
       const file = join(ghDir, "calls.log");
       return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
@@ -245,6 +277,9 @@ export function createFixture(options: { develop?: boolean } = {}): Fixture {
           this.forget(path);
           rmSync(path, { recursive: true, force: true });
           mkdirSync(path);
+        },
+        holdMounts() {
+          writeFileSync(join(dir, "busy"), "");
         },
         forget(path) {
           const state = JSON.parse(readFileSync(stateFile, "utf8")) as { workspaces: { path: string }[] };

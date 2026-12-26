@@ -75,8 +75,12 @@ runMain(USAGE, () => {
     if (result.code === 0) {
       reviewed = result.stdout.trim();
       reviewedFrom = "--head";
+    } else if (/^[0-9a-f]{7,40}$/i.test(values.head) && pr.headRefOid.startsWith(values.head.toLowerCase())) {
+      // Reviewed in a LayerFS mount: its .git is its own, so the main checkout may not have the commit.
+      reviewed = pr.headRefOid;
+      reviewedFrom = "--head";
     } else {
-      problems.push(`--head ${values.head} 在本地找不到对应的提交。`);
+      problems.push(`--head ${values.head} 在本地找不到对应的提交，也不是 PR head ${shortSha(pr.headRefOid)}。`);
     }
   } else {
     const state = pathState(reviewPath, repo.worktrees);

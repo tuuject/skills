@@ -107,7 +107,7 @@ function layerfsOwner(checkout: string): string | null {
 }
 
 /** Resolves symlinks of the longest existing ancestor so /tmp and /private/tmp compare equal. */
-function canonical(path: string): string {
+export function canonical(path: string): string {
   let current = resolve(path);
   const rest: string[] = [];
   for (;;) {

@@ -55,6 +55,28 @@ export function viewPr(cwd: string, number: number): PullRequest {
   return pr;
 }
 
+export interface BranchPullRequest {
+  number: number;
+  url: string;
+  state: string;
+  headRefOid: string;
+  baseRefName: string;
+  isCrossRepository: boolean;
+}
+
+/** PRs whose head or base is `branch`, newest first. A fork's branch of the same name is left out. */
+export function branchPrs(cwd: string, side: "head" | "base", branch: string, state: "all" | "open"): BranchPullRequest[] {
+  const fields = "number,url,state,headRefOid,baseRefName,isCrossRepository";
+  const result = run("gh", ["pr", "list", `--${side}`, branch, "--state", state, "--limit", "100", "--json", fields], cwd);
+  if (result.code !== 0) {
+    throw new StopError("gh-failed", `gh pr list --${side} ${branch} 失败（gh 未登录，或仓库有多个 remote 却没设 gh repo set-default）。`, {
+      stderr: result.stderr.trim(),
+    });
+  }
+  const prs = JSON.parse(result.stdout) as BranchPullRequest[];
+  return side === "head" ? prs.filter((pr) => !pr.isCrossRepository) : prs;
+}
+
 export interface Check {
   name: string;
   state: string;

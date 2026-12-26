@@ -145,6 +145,18 @@ describe("merge-pr", { skip }, () => {
     assert.equal(fx.ghCalls().some((call) => call.startsWith("pr merge")), false);
   });
 
+  test("--head takes the PR head even when the main checkout has no such commit", (t) => {
+    const fx = createFixture();
+    t.after(() => fx.cleanup());
+    const sha = withPr(fx);
+    fx.setChecks(PASSING);
+    const { out } = fx.run("merge-pr.ts", ["7", "--head", sha.slice(0, 10)]);
+    assert.equal(out.ready, true, JSON.stringify(out));
+    assert.equal(out.command, `gh pr merge 7 --merge --match-head-commit ${sha}`);
+    const other = fx.run("merge-pr.ts", ["7", "--head", "0123456789"]).out;
+    assert.match(other.problems.join("\n"), /也不是 PR head/);
+  });
+
   test("lists every blocking problem at once", (t) => {
     const fx = createFixture();
     t.after(() => fx.cleanup());

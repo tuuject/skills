@@ -115,12 +115,43 @@ node <本 skill 目录>/scripts/merge-pr.ts <N> --execute  # 全部检查通过�
 
 - 合并方式：AGENTS.md 有规定就用 `--method` 传入；否则仓库历史里有 `Merge pull request #N from ...` 就用 merge commit，历史像 squash 时脚本会停下要求指定，什么都看不出来就默认 merge commit。
 - 合并总是带 `--match-head-commit <review 过的提交>`。PR 在 review 后又有推送时会被拦下：回到第 1 步，review 新增的提交，不要绕过。
+- 在 LayerFS 的 feature 挂载里 review 过的，用 `--head <挂载里的 HEAD>` 指明；主 checkout 里没有这个提交也可以。
 - PR 上没有任何 CI check、仓库却有 workflow 时会被拦下：确认这些 workflow 本来就不在 PR 上触发，才加 `--allow-no-checks`。
 - 脚本不加 `--delete-branch`：本仓库分支往往还挂着 feature worktree，删不删由用户决定；fork 分支归贡献者。
 
 ## 8. 收尾
 
 合并或关闭后运行 `review-cleanup.ts <N>`：review worktree 干净就移除，并删掉 `refs/remotes/origin/pr/<N>`；不干净就停下报告，不 `--force`。feature worktree 与分支是否清理问用户。
+
+### LayerFS 挂载的收尾
+
+主 checkout 是 LayerFS 挂载时，本仓库的 PR 合并后再做两步，不管是你合的还是用户自己合的。
+
+**1. 更新主 checkout**，不用另外问：
+
+```bash
+node <本 skill 目录>/scripts/update-main.ts
+```
+
+以后的 feature 从主 checkout 的 LayerFS Branch 开出，它带着的依赖就是新挂载的依赖，所以合并后要拉到最新并存进去。
+
+- `main-not-on-base`、`main-dirty`、`not-fast-forward`：主 checkout 上有别的事在进行，报告给用户，不切分支、不 stash、不 reset。
+- `install-failed`、`lockfile-modified`：代码已经更新，但没有存进 LayerFS Branch。先把依赖修好（`install-deps.ts <mainCheckout>` 能通过），再运行一次 `update-main.ts`；不修就重跑会把旧依赖存进去。
+
+**2. 建议清理已合并的 feature**：
+
+```bash
+node <本 skill 目录>/scripts/feature-cleanup.ts                       # 只检查
+node <本 skill 目录>/scripts/feature-cleanup.ts <feature 名>… --execute  # 用户同意后才清理
+```
+
+先只检查，把 `removable: true` 的列给用户，问要不要清理；以前合并后留下的也一起列。说清楚清理会卸载挂载、删 LayerFS Branch、删远端分支，挂载里没有推送的东西找不回来，而且同名 feature 要等 LayerFS Store 压缩（compact）之后才能再开。
+
+- `ignoredOnlyHere`：被 git 忽略、主 checkout 没有或内容不同的文件，例如本地数据库、`.env`、截图。目录只按名字比较，里面的改动看不出来。能重新生成的（构建产物、缓存）不用提，其余的点名告诉用户，由用户决定要不要先拷出来。
+- `merged: true` 但有 `blockers`：里面有别处没有的提交或改动、合并后又有推送，或还有 PR 以它为目标分支。告诉用户原因，不清理。
+- `unmountedBranches`：没有挂载的 feature Branch（例如重启后没挂回来），看不到里面的 git 状态。用户想清理时，先用 `start-feature.ts <feature 名>` 挂回来再检查。
+- 执行时先 `cd` 到主 checkout。LayerFS 拒绝卸载说明还有进程在用那个挂载：报告给用户，不要加 `--force`，也不要替用户结束进程。
+- 只清理用户点头的那几个；用户没回应就留着。
 
 ## 反例
 

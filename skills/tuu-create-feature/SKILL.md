@@ -1,6 +1,6 @@
 ---
 name: tuu-create-feature
-description: tuuject 系列项目通用的 git worktree 开发工作流，覆盖三件事：一是开始任何新 feature 开发前的强制前置步骤——先确定集成分支（项目 AGENTS.md 指定的，否则远端有 develop 用 develop，没有就用远端默认分支），从远端拉取最新代码，再在 ../<仓库文件夹名>.worktrees/feature/<feature 分支名> 建好工作树并切过去干活（主 checkout 是 LayerFS 挂载时，改为开一个 LayerFS Branch 挂到 ../<仓库文件夹名>.layerfs/feature/<feature 分支名>）；二是实现需求时做完后的交付——验证、界面改动附改前改后截图或 QA 录屏、git commit、写 devlog、git push、用 gh 开 PR；三是 review、修改、合并 PR——无论是本仓库分支还是外部贡献者 fork 的 PR，都在 ../<仓库文件夹名>.worktrees/review/pr-<N> 检出审阅，fork PR 先审执行面再装依赖跑测试，合并锁定 review 过的 head。验证命令、提交与 PR 约定以所在项目的 AGENTS.md 为准。用于 push 前的所有代码改动、修 bug、写测试、改文档；只要用户要求「开个 feature」「新开一个改动」「实现 xxx」「先拉最新 develop」「建 worktree」「review / 看看 PR #N」「合并这个 PR」「处理外部贡献」，或要动仓库里任何非只读文件，就先用这个 skill，即使用户没提 worktree 也要用。只读调查、跑测试、纯问答，以及已经位于 feature worktree（或 feature 的 LayerFS 挂载）内的继续开发不需要。
+description: tuuject 系列项目通用的 git worktree 开发工作流，覆盖三件事：一是开始任何新 feature 开发前的强制前置步骤——先确定集成分支（项目 AGENTS.md 指定的，否则远端有 develop 用 develop，没有就用远端默认分支），从远端拉取最新代码，再在 ../<仓库文件夹名>.worktrees/feature/<feature 分支名> 建好工作树并切过去干活（主 checkout 是 LayerFS 挂载时，改为开一个 LayerFS Branch 挂到 ../<仓库文件夹名>.layerfs/feature/<feature 分支名>）；二是实现需求时做完后的交付——验证、界面改动附改前改后截图或 QA 录屏、git commit、写 devlog、git push、用 gh 开 PR；三是 review、修改、合并 PR——无论是本仓库分支还是外部贡献者 fork 的 PR，都在 ../<仓库文件夹名>.worktrees/review/pr-<N> 检出审阅，fork PR 先审执行面再装依赖跑测试，合并锁定 review 过的 head。验证命令、提交与 PR 约定以所在项目的 AGENTS.md 为准。用于 push 前的所有代码改动、修 bug、写测试、改文档；只要用户要求「开个 feature」「新开一个改动」「实现 xxx」「先拉最新 develop」「建 worktree」「review / 看看 PR #N」「合并这个 PR」「PR 合并了，收个尾」「处理外部贡献」，或要动仓库里任何非只读文件，就先用这个 skill，即使用户没提 worktree 也要用。只读调查、跑测试、纯问答，以及已经位于 feature worktree（或 feature 的 LayerFS 挂载）内的继续开发不需要。
 ---
 
 # Worktree 工作流：Feature 开工、交付与 PR Review
@@ -42,7 +42,7 @@ AGENTS.md 没写的按本文件的默认做法；默认做法也套不上时停�
 
 - 只读调查、跑测试、看代码、纯问答：不动文件，不开 worktree。（review PR 虽然不改文件，但要检出 PR 的代码，走 review 流程。）
 - 当前已经在某个 feature worktree 里开发（`git worktree list` 的输出中有当前分支，或当前目录在 `<repo>.layerfs/feature/` 下）：那是本 skill 的产物，直接继续；做完仍走「实现需求：做完即交付」。需要 `$BASE` 时重跑一次 `start-feature.ts`，`reused` 的结果里有。
-- 一次性的 hotfix、rebase、清理分支、发布准备：不属于「新 feature 开工」。
+- 一次性的 hotfix、rebase、清理分支、发布准备：不属于「新 feature 开工」。（LayerFS 上清理已合并的 feature 用 `feature-cleanup.ts`。）
 
 ## 脚本
 
@@ -51,7 +51,7 @@ AGENTS.md 没写的按本文件的默认做法；默认做法也套不上时停�
 - stdout 是一个 JSON 结果，进度和命令输出在 stderr。`warnings` 的每一条都要转告用户。
 - `"ok": false` 时按 `message` 停下来报告，不要换成手写的 git 命令绕过去。退出码 1 表示被拦下，2 表示参数错误。
 - AGENTS.md 规定了集成分支、安装命令或合并方式时，分别用 `--base <分支>`、`--install "<命令>"`、`--method <方式>` 传进去。
-- 主 checkout 是 LayerFS 挂载时，用 `--caller <名字>` 传 LayerFS 的 caller。
+- 主 checkout 是 LayerFS 挂载时，用 `--caller <名字>` 传 LayerFS 的 caller（`start-feature.ts`、`update-main.ts`、`feature-cleanup.ts`）。
 - 结果里的 `mainCheckout` 就是下文的 `$REPO`，它的文件夹名是 `$NAME`；`base` 就是集成分支 `$BASE`。
 
 | 脚本 | 用途 |
@@ -62,6 +62,8 @@ AGENTS.md 没写的按本文件的默认做法；默认做法也套不上时停�
 | `install-deps.ts [目录]` | 按锁文件装依赖，锁文件不许被改写 |
 | `merge-pr.ts <N>` | 合并前检查，加 `--execute` 才合并 |
 | `review-cleanup.ts <N>` | PR 合并或关闭后清理 review worktree |
+| `update-main.ts` | 仅 LayerFS：PR 合并后把主 checkout 更新到 `origin/$BASE` 并存进它的 LayerFS Branch |
+| `feature-cleanup.ts [feature 名…]` | 仅 LayerFS：列出 PR 已合并的 feature 挂载，加 `--execute` 才清理点名的那些 |
 
 ## 步骤
 
@@ -92,7 +94,7 @@ node <本 skill 目录>/scripts/start-feature.ts <feature 名>
 - **挂载里没存进 LayerFS Branch 的改动，卸载或重启后就没了，`.git` 里的提交也一样。** 每次 `git commit` 之后、每次收工之前都运行 `layerfs workspace commit <layerfs.workspace> -m "<说明>"`。
 - `status: "reused"` 且 `remounted: true`：挂载此前已结束（例如重启过），脚本把同一个 Branch 挂回了原路径，接着干。
 - `branch-mounted-elsewhere`、`path-is-another-workspace`、`layerfs-failed`：报告给用户，不要卸载别的 Workspace，也不要加 `--no-layerfs` 改建 git worktree 绕过。
-- 交付之后不卸载挂载、不删 LayerFS Branch。
+- PR 合并之前不卸载挂载、不删 LayerFS Branch。**合并之后**（你合的，或发现用户已经合了）更新主 checkout，并建议用户清理已合并的 feature，见 [references/review-pr.md](references/review-pr.md) 的「LayerFS 挂载的收尾」。
 - PR review 仍然用 review worktree。
 
 ### 3. 切过去
@@ -202,6 +204,7 @@ gh pr create --base "$BASE" --head "feature/<name>" --title "<代码提交标题
 - 在主 checkout 上切分支、stash、直接改代码：违背「一个 feature 一个 worktree」的约定，也会打断主目录上其它进行中的事。
 - 实现需求后只汇报改动就收工，留下未提交的 worktree：用户要的是一个能审的 PR。
 - 在 LayerFS 挂载里只做 `git commit` 就收工：没有 `layerfs workspace commit`，重启后连提交带改动一起消失。
+- LayerFS 上的 PR 合并后就收工：主 checkout 停在旧提交和旧依赖上，下一个 feature 从它开出；合并过的挂载也越攒越多。
 - 先写 devlog 再 rebase：devlog 里的提交 hash 随即失效。
 - 界面改动只交一段外观描述：人得逐字想象，描述还未必和实际一致；给改前改后对比图或录屏。
 

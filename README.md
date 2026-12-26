@@ -27,7 +27,7 @@ tuuject 各项目共用的 Coding Agent Skill。这里放跨项目一致的流�
 
 部分 skill 带 `scripts/*.ts` 脚本，需要使用方环境里有 Node 24+（直接执行 TypeScript，无需安装依赖）。
 
-项目的主 checkout 是 [LayerFS](https://github.com/Ephemeral-AI-Lab/layerfs) host 挂载时，`tuu-create-feature` 把每个 feature 开成一个 LayerFS Branch，挂到 `../<仓库文件夹名>.layerfs/feature/<feature 名>`，不建 git worktree。这需要 `layerfs` 在 PATH 里；LayerFS 本身怎么用由它自带的 skill 负责。
+项目的主 checkout 是 [LayerFS](https://github.com/Ephemeral-AI-Lab/layerfs) host 挂载时，`tuu-create-feature` 把每个 feature 开成一个 LayerFS Branch，挂到 `../<仓库文件夹名>.layerfs/feature/<feature 名>`，不建 git worktree；PR 合并后更新主 checkout 并存进它的 LayerFS Branch，再建议清理已合并的 feature。这需要 `layerfs` 在 PATH 里；LayerFS 本身怎么用由它自带的 skill 负责。
 
 `ref` 填本仓库的 tag。CLI 用 `git clone --branch` 拉取，只认 tag 或分支名，不认 commit hash；省略时跟随默认分支。一次性安装也可以直接：
 
