@@ -71,6 +71,10 @@ function str(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function rows(data: Record<string, unknown> | null): Record<string, unknown>[] {
+  return Array.isArray(data?.items) ? (data.items as Record<string, unknown>[]) : [];
+}
+
 /** Every mounted Workspace; null when `layerfs` is not installed. */
 export function listWorkspaces(caller: string | undefined): Workspace[] | null {
   const items: Workspace[] = [];
@@ -86,8 +90,7 @@ export function listWorkspaces(caller: string | undefined): Workspace[] | null {
         { error: answer.data?.error ?? null },
       );
     }
-    const page = Array.isArray(answer.data?.items) ? (answer.data.items as Record<string, unknown>[]) : [];
-    for (const item of page) {
+    for (const item of rows(answer.data)) {
       items.push({
         workspace: str(item.workspace),
         project: str(item.project),
@@ -134,6 +137,19 @@ export function layerfsMain(mainCheckout: string, mode: LayerfsMode, caller: str
     return null;
   }
   return { main, workspaces };
+}
+
+/** Names of the project's Branches that start with `prefix`. */
+export function listBranches(project: string, prefix: string, caller: string | undefined): string[] {
+  const names: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const args = ["branch", "list", project, "--prefix", prefix, ...(cursor ? ["--cursor", cursor] : [])];
+    const data = layerfs(args, caller, "读取 Branch 列表");
+    names.push(...rows(data).map((item) => str(item.branch)));
+    cursor = str(data.next_cursor) || null;
+  } while (cursor);
+  return names;
 }
 
 export function branchExists(project: string, branch: string, caller: string | undefined): boolean {

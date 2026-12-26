@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { StopError, log } from "./cli.ts";
 import { git } from "./git.ts";
 
@@ -53,6 +53,11 @@ function frozenCommand(manager: Manager, dir: string): string {
       return head.includes("yarn lockfile v1") ? "yarn install --frozen-lockfile" : "yarn install --immutable";
     }
   }
+}
+
+/** True when one of the changed paths is a lockfile, i.e. a frozen install would give another result. */
+export function touchesLockfile(paths: readonly string[]): boolean {
+  return paths.some((path) => LOCKFILES.some((entry) => entry.file === basename(path)));
 }
 
 /** Picks a lockfile-frozen install command; `override` is the command from the project's AGENTS.md. */
