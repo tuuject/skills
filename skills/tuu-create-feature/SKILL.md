@@ -1,6 +1,6 @@
 ---
 name: tuu-create-feature
-description: tuuject 系列项目通用的 git worktree 开发工作流，覆盖三件事：一是开始任何新 feature 开发前的强制前置步骤——先确定集成分支（项目 AGENTS.md 指定的，否则远端有 develop 用 develop，没有就用远端默认分支），从远端拉取最新代码，再在 ../<仓库文件夹名>.worktrees/feature/<feature 分支名> 建好工作树并切过去干活；二是实现需求时做完后的交付——验证、界面改动附改前改后截图或 QA 录屏、git commit、写 devlog、git push、用 gh 开 PR；三是 review、修改、合并 PR——无论是本仓库分支还是外部贡献者 fork 的 PR，都在 ../<仓库文件夹名>.worktrees/review/pr-<N> 检出审阅，fork PR 先审执行面再装依赖跑测试，合并锁定 review 过的 head。验证命令、提交与 PR 约定以所在项目的 AGENTS.md 为准。用于 push 前的所有代码改动、修 bug、写测试、改文档；只要用户要求「开个 feature」「新开一个改动」「实现 xxx」「先拉最新 develop」「建 worktree」「review / 看看 PR #N」「合并这个 PR」「处理外部贡献」，或要动仓库里任何非只读文件，就先用这个 skill，即使用户没提 worktree 也要用。只读调查、跑测试、纯问答，以及已经位于 feature worktree 内的继续开发不需要。
+description: tuuject 系列项目通用的 git worktree 开发工作流，覆盖三件事：一是开始任何新 feature 开发前的强制前置步骤——先确定集成分支（项目 AGENTS.md 指定的，否则远端有 develop 用 develop，没有就用远端默认分支），从远端拉取最新代码，再在 ../<仓库文件夹名>.worktrees/feature/<feature 分支名> 建好工作树并切过去干活（主 checkout 是 LayerFS 挂载时，改为开一个 LayerFS Branch 挂到 ../<仓库文件夹名>.layerfs/feature/<feature 分支名>）；二是实现需求时做完后的交付——验证、界面改动附改前改后截图或 QA 录屏、git commit、写 devlog、git push、用 gh 开 PR；三是 review、修改、合并 PR——无论是本仓库分支还是外部贡献者 fork 的 PR，都在 ../<仓库文件夹名>.worktrees/review/pr-<N> 检出审阅，fork PR 先审执行面再装依赖跑测试，合并锁定 review 过的 head。验证命令、提交与 PR 约定以所在项目的 AGENTS.md 为准。用于 push 前的所有代码改动、修 bug、写测试、改文档；只要用户要求「开个 feature」「新开一个改动」「实现 xxx」「先拉最新 develop」「建 worktree」「review / 看看 PR #N」「合并这个 PR」「处理外部贡献」，或要动仓库里任何非只读文件，就先用这个 skill，即使用户没提 worktree 也要用。只读调查、跑测试、纯问答，以及已经位于 feature worktree（或 feature 的 LayerFS 挂载）内的继续开发不需要。
 ---
 
 # Worktree 工作流：Feature 开工、交付与 PR Review
@@ -30,12 +30,18 @@ AGENTS.md 没写的按本文件的默认做法；默认做法也套不上时停�
 ~/Projects/<repo>.worktrees/review/pr-51           # PR review，detached 在 PR head
 ```
 
+主 checkout 是 LayerFS 挂载的 Workspace 时，feature 不建 git worktree，而是从主 checkout 的 LayerFS Branch 开一个新 Branch，挂到旁边的 `.layerfs` 目录，见 [LayerFS 挂载](#layerfs-挂载)：
+
+```text
+~/Projects/<repo>.layerfs/feature/<feature 名>     # 一个 LayerFS Branch 的挂载，自带一份 .git
+```
+
 新 feature 必须基于远端集成分支的最新提交 `origin/$BASE`，而不是本地可能落后的同名分支，避免一开始就落后、合并时才炸。
 
 ## 不适用
 
 - 只读调查、跑测试、看代码、纯问答：不动文件，不开 worktree。（review PR 虽然不改文件，但要检出 PR 的代码，走 review 流程。）
-- 当前已经在某个 feature worktree 里开发（`git worktree list` 的输出中有当前分支）：那是本 skill 的产物，直接继续；做完仍走「实现需求：做完即交付」。需要 `$BASE` 时重跑一次 `start-feature.ts`，`reused` 的结果里有。
+- 当前已经在某个 feature worktree 里开发（`git worktree list` 的输出中有当前分支，或当前目录在 `<repo>.layerfs/feature/` 下）：那是本 skill 的产物，直接继续；做完仍走「实现需求：做完即交付」。需要 `$BASE` 时重跑一次 `start-feature.ts`，`reused` 的结果里有。
 - 一次性的 hotfix、rebase、清理分支、发布准备：不属于「新 feature 开工」。
 
 ## 脚本
@@ -45,11 +51,12 @@ AGENTS.md 没写的按本文件的默认做法；默认做法也套不上时停�
 - stdout 是一个 JSON 结果，进度和命令输出在 stderr。`warnings` 的每一条都要转告用户。
 - `"ok": false` 时按 `message` 停下来报告，不要换成手写的 git 命令绕过去。退出码 1 表示被拦下，2 表示参数错误。
 - AGENTS.md 规定了集成分支、安装命令或合并方式时，分别用 `--base <分支>`、`--install "<命令>"`、`--method <方式>` 传进去。
+- 主 checkout 是 LayerFS 挂载时，用 `--caller <名字>` 传 LayerFS 的 caller。
 - 结果里的 `mainCheckout` 就是下文的 `$REPO`，它的文件夹名是 `$NAME`；`base` 就是集成分支 `$BASE`。
 
 | 脚本 | 用途 |
 | --- | --- |
-| `start-feature.ts <feature 名>` | 建或复用 feature worktree，见下面的步骤 |
+| `start-feature.ts <feature 名>` | 建或复用 feature worktree（或 LayerFS 挂载），见下面的步骤 |
 | `review-checkout.ts <N>` | 把 PR 检出到 review worktree，见 [references/review-pr.md](references/review-pr.md) |
 | `exec-surface.ts <N>` | 收集 fork PR 对执行面（依赖、脚本、CI、agent 配置等）的改动，供装依赖前审阅 |
 | `install-deps.ts [目录]` | 按锁文件装依赖，锁文件不许被改写 |
@@ -75,6 +82,18 @@ node <本 skill 目录>/scripts/start-feature.ts <feature 名>
 - 目录被占、分支已在别处签出、本地或远端已有同名分支：报告冲突，让用户决定沿用还是换名字。不删目录、不 `--force`，也不自己换个名字硬建。
 - fetch 或远端探测失败：整个流程中止并报告，不要拿本地分支开工。
 - 装依赖失败：worktree 已经建好，先把依赖修好；不装依赖就跑测试会得到假失败。
+
+#### LayerFS 挂载
+
+主 checkout 是 LayerFS 挂载时，同一条命令改走 LayerFS，结果多一个 `layerfs`（`project`、`branch`、`workspace`、`from`），`worktree` 是挂载路径 `../<仓库文件夹名>.layerfs/feature/<feature 名>`。下文说的 worktree 都指这个挂载，流程不变，只多这几条：
+
+- 新挂载从主 checkout 的 LayerFS Branch 开出，带着它已装好的依赖；里面的 git 分支照样是从 `origin/$BASE` 新建的 `feature/<feature 名>`。
+- 挂载有自己的一份 `.git`：这里的提交在主 checkout 和别的挂载里看不到，靠 push 与 fetch 互通。
+- **挂载里没存进 LayerFS Branch 的改动，卸载或重启后就没了，`.git` 里的提交也一样。** 每次 `git commit` 之后、每次收工之前都运行 `layerfs workspace commit <layerfs.workspace> -m "<说明>"`。
+- `status: "reused"` 且 `remounted: true`：挂载此前已结束（例如重启过），脚本把同一个 Branch 挂回了原路径，接着干。
+- `branch-mounted-elsewhere`、`path-is-another-workspace`、`layerfs-failed`：报告给用户，不要卸载别的 Workspace，也不要加 `--no-layerfs` 改建 git worktree 绕过。
+- 交付之后不卸载挂载、不删 LayerFS Branch。
+- PR review 仍然用 review worktree。
 
 ### 3. 切过去
 
@@ -126,6 +145,8 @@ git push -u origin "feature/<name>"
 
 只有分支此前推送过、且第 4 步 rebase 过时，才用 `--force-with-lease` 推这个 feature 分支；其他被拒的情况（远端有别人的提交等）报告给用户，不要 `--force`。任何情况都不直接推 `$BASE` 或发布分支。
 
+在 LayerFS 挂载里，push 之后运行一次 `layerfs workspace commit`（见 [LayerFS 挂载](#layerfs-挂载)）。
+
 ### 7. 开 PR
 
 有界面改动时，先按 [references/ui-acceptance.md](references/ui-acceptance.md) 的「贴进 PR 说明」处理截图：用户或 AGENTS.md 指定了上传工具，就先上传、拿到外链再写正文。
@@ -163,7 +184,7 @@ gh pr create --base "$BASE" --head "feature/<name>" --title "<代码提交标题
 
 ### 8. 汇报
 
-告诉用户 PR 链接、提交列表、验证结论与未执行项；有界面改动时直接附上改前改后对比图与录屏（按 references/ui-acceptance.md 的「交给人看」）。不合并、不删 worktree、不删分支。
+告诉用户 PR 链接、提交列表、验证结论与未执行项；有界面改动时直接附上改前改后对比图与录屏（按 references/ui-acceptance.md 的「交给人看」）。不合并、不删 worktree（不卸载 LayerFS 挂载）、不删分支。
 
 ## PR Review 速览
 
@@ -180,6 +201,7 @@ gh pr create --base "$BASE" --head "feature/<name>" --title "<代码提交标题
 - 绕过脚本手敲 git 命令建 worktree，或在脚本报冲突后删目录、`--force`、换个名字硬建：脚本拦下的情况正是要交给用户决定的。
 - 在主 checkout 上切分支、stash、直接改代码：违背「一个 feature 一个 worktree」的约定，也会打断主目录上其它进行中的事。
 - 实现需求后只汇报改动就收工，留下未提交的 worktree：用户要的是一个能审的 PR。
+- 在 LayerFS 挂载里只做 `git commit` 就收工：没有 `layerfs workspace commit`，重启后连提交带改动一起消失。
 - 先写 devlog 再 rebase：devlog 里的提交 hash 随即失效。
 - 界面改动只交一段外观描述：人得逐字想象，描述还未必和实际一致；给改前改后对比图或录屏。
 
