@@ -15,6 +15,7 @@ description: tuuject 系列项目通用的 git worktree 开发工作流，覆盖
 - 装依赖、lint、类型检查、测试、e2e、文档构建等验证命令。
 - 提交信息格式、不入库的文件、PR 说明必须列出的条目。
 - 是否写 devlog、写在哪。
+- 有 `CHANGELOG.md` 时，条目怎么写，哪些改动不用写。
 - 界面截图 / 录屏的脚本命令、场景文件与产物目录，PR 里贴图的方式（例如上传图片用的 CLI 或 MCP server）。
 - 允许不开 worktree、直接在集成分支提交的例外。
 
@@ -126,6 +127,10 @@ node <本 skill 目录>/scripts/start-feature.ts <feature 名>
 - 只 `git add` 本次改动的路径，不用 `git add -A`；`.gitignore` 与 AGENTS.md 列出的本地数据、密钥、数据库、媒体缓存、备份不入库。
 - 提交信息按 AGENTS.md；没写就跟随 `git log --oneline -20` 的风格。结尾带当前会话要求的 commit attribution。
 - 依赖有变化时锁文件一起提交。
+- 仓库里有 `CHANGELOG.md` 时，在它的 `[Unreleased]` 一节补一句话，写这次改动给使用者带来什么变化，和代码放进同一个提交：
+  - 分组、语言和写法跟随文件里已有的条目，不照抄提交标题。monorepo 里有好几份时，改动所属的那份才要写。
+  - PR 不决定改动发到哪个版本：不新建版本号章节，不改已发布的章节（专门的发版 PR 除外）。没有 `[Unreleased]` 就在最新版本上面补一节。
+  - AGENTS.md 说明不用写的改动就不写，汇报时说一句。文件由工具生成（changesets、release-please 等）时按那个工具的方式加条目，不手改。
 
 一个需求通常一个代码提交；明显独立的几块可以拆开（例如新建的截图 / 录屏脚本），devlog 仍只写一篇。
 

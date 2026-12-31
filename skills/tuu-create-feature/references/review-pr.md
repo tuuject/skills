@@ -63,7 +63,7 @@ review 范围是 `git diff "origin/$BASE...HEAD"`（三点，相对合并基点�
 
 - **意图**：有对应的 `doc/design/` PRD 时以它为准核对行为；`agent-doc/design/` 之类 AI 直出的实施文档只作参考。PR 描述要满足 AGENTS.md 对 PR 说明的要求（通常是行为变化、配置/数据影响、验证证据和未执行的检查）。
 - **约定**：AGENTS.md 的代码风格、测试、提交、安全与配置不变量逐条适用，连同它为对应主题链接的文档。
-- **文档**：行为、配置、命令变化时，agent 文档（如 `agent-doc/`）与用户文档是否同步。
+- **文档**：行为、配置、命令变化时，agent 文档（如 `agent-doc/`）与用户文档是否同步。仓库有 `CHANGELOG.md` 时，`[Unreleased]` 里要有这次改动的一句话（AGENTS.md 说明不用写的除外），不能写进某个版本号的章节。
 - **本地 hook 才拦得住的检查**：外部贡献者多半没装仓库的 pre-commit hook（`.githooks/`、`.husky/`、lefthook 等）。读 hook 做了什么，在 review worktree 里手动跑一遍同样的检查，不过就要求修改。
 - **提交**：提交信息符合仓库风格；没有 `.gitignore` / AGENTS.md 列出的本地数据、密钥、数据库、缓存等不该提交的文件。
 
